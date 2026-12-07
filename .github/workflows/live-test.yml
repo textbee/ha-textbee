@@ -1,0 +1,124 @@
+name: Live test
+
+# Runs a throwaway Home Assistant on the runner against the real textbee API
+# and the real phone. Manual only: a live run sends one real SMS from the
+# phone to its own number. See docs/release-checklist.md section 5.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: no secrets and no SMS. Checks that Home Assistant starts, onboarding works, the integration loads and the icon is served."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-test
+  cancel-in-progress: false
+
+env:
+  # A recent stable release, newer than the minimum in hacs.json (2026.3.0).
+  HA_IMAGE: ghcr.io/home-assistant/home-assistant:2026.11.3
+  OUT_DIR: ${{ github.workspace }}/live-test-output
+
+jobs:
+  live:
+    name: ${{ inputs.dry_run && 'dry run' || 'live run' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check and mask the secrets
+        if: ${{ !inputs.dry_run }}
+        env:
+          TEXTBEE_API_KEY: ${{ secrets.TEXTBEE_API_KEY }}
+          TEXTBEE_TEST_NUMBER: ${{ secrets.TEXTBEE_TEST_NUMBER }}
+        run: |
+          if [ -n "$TEXTBEE_API_KEY" ]; then echo "::add-mask::$TEXTBEE_API_KEY"; fi
+          if [ -n "$TEXTBEE_TEST_NUMBER" ]; then
+            echo "::add-mask::$TEXTBEE_TEST_NUMBER"
+            echo "::add-mask::${TEXTBEE_TEST_NUMBER#+}"
+          fi
+          missing=0
+          for name in TEXTBEE_API_KEY TEXTBEE_TEST_NUMBER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret $name is not set. See docs/release-checklist.md section 5."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install aiohttp and Playwright
+        run: |
+          pip install aiohttp==3.14.5 playwright==1.65.3
+          python -m playwright install --with-deps chromium
+
+      - name: Start Home Assistant
+        run: |
+          mkdir -p "$RUNNER_TEMP/ha-config" "$OUT_DIR"
+          docker run --detach --name ha --publish 8123:8123 --env TZ=UTC \
+            --volume "$RUNNER_TEMP/ha-config:/config" \
+            --volume "$GITHUB_WORKSPACE/custom_components/textbee:/config/custom_components/textbee:ro" \
+            "$HA_IMAGE"
+
+      - name: Run the live test
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          TEXTBEE_API_KEY: ${{ !inputs.dry_run && secrets.TEXTBEE_API_KEY || '' }}
+          TEXTBEE_TEST_NUMBER: ${{ !inputs.dry_run && secrets.TEXTBEE_TEST_NUMBER || '' }}
+          TEXTBEE_DEVICE_ID: ${{ !inputs.dry_run && secrets.TEXTBEE_DEVICE_ID || '' }}
+        run: |
+          args=(--url http://localhost:8123 --container ha --out "$OUT_DIR")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          python tests/live/live_check.py "${args[@]}"
+
+      - name: Collect the Home Assistant log
+        if: always()
+        env:
+          TEXTBEE_API_KEY: ${{ secrets.TEXTBEE_API_KEY }}
+          TEXTBEE_TEST_NUMBER: ${{ secrets.TEXTBEE_TEST_NUMBER }}
+        run: |
+          mkdir -p "$OUT_DIR"
+          # The container output holds the log of both runs, before and after
+          # the restart. The API key and the phone number are replaced.
+          docker logs ha > "$RUNNER_TEMP/ha-raw.log" 2>&1 || true
+          python - "$RUNNER_TEMP/ha-raw.log" "$OUT_DIR/home-assistant.log" <<'EOF'
+          import os
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8", errors="replace") as file:
+              text = file.read()
+          number = os.environ.get("TEXTBEE_TEST_NUMBER", "")
+          for name, value in (
+              ("API key", os.environ.get("TEXTBEE_API_KEY", "")),
+              ("phone number", number),
+              ("phone number", number.lstrip("+")),
+          ):
+              if len(value) >= 6:
+                  text = text.replace(value, f"[{name}]")
+          with open(sys.argv[2], "w", encoding="utf-8") as file:
+              file.write(text)
+          EOF
+          rm -f "$RUNNER_TEMP/ha-raw.log"
+
+      - name: Upload the screenshots and the log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-test-${{ github.run_id }}
+          path: ${{ env.OUT_DIR }}
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Stop Home Assistant
+        if: always()
+        run: |
+          docker stop --time 30 ha || true
+          docker rm ha || true
