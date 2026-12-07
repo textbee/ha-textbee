@@ -239,6 +239,27 @@ async def test_unknown_store_layout_takes_new_baseline(
     assert events == []
 
 
+async def test_store_without_newest_takes_baseline(
+    hass: HomeAssistant,
+    fake_api: FakeTextbee,
+    config_entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A stored position without newest takes a new baseline and fires nothing."""
+    hass_storage[f"textbee.{config_entry.entry_id}"] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": f"textbee.{config_entry.entry_id}",
+        "data": {"seen": {}, "last_message": None},
+    }
+    fake_api.messages = [make_message("a1", "2026-12-01T10:00:00.000Z")]
+    events = async_capture_events(hass, EVENT_SMS_RECEIVED)
+    await setup_entry(hass, config_entry)
+    await poll(hass, config_entry)
+    assert events == []
+    assert fake_api.message_queries[0]["order"] == "desc"
+
+
 async def test_turning_receive_off_resets_position(
     hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
 ) -> None:

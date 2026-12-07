@@ -239,7 +239,7 @@ async def test_send_sms_rejects_numbers_that_are_not_text(
 ) -> None:
     """An unquoted number loses its plus in YAML, so it is refused."""
     await setup_entry(hass, config_entry)
-    with pytest.raises((vol.Invalid, ServiceValidationError)):
+    with pytest.raises((vol.Invalid, ServiceValidationError)) as err:
         await hass.services.async_call(
             DOMAIN,
             "send_sms",
@@ -250,6 +250,12 @@ async def test_send_sms_rejects_numbers_that_are_not_text(
             },
             blocking=True,
         )
+    details = (
+        err.value,
+        err.value.__cause__,
+        getattr(err.value, "translation_placeholders", None),
+    )
+    assert "Phone numbers must be text" in " ".join(str(part) for part in details)
     assert fake_api.sent == []
 
 

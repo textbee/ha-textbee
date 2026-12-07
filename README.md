@@ -118,6 +118,8 @@ The title, when you give one, is put on its own line before the message.
 
 With **Receive SMS** on, every new SMS on the phone fires the `textbee_sms_received` event. SMS that were on the account before you set up the integration never fire an event. SMS that arrive while Home Assistant is off fire when it starts again. An SMS that reaches textbee more than 24 hours after the phone received it (for example, the phone was offline for a day) may not fire.
 
+Limit: a message that shows up in textbee more than 2 minutes after a newer one, or that has an unreadable time, does not fire an event.
+
 | Event data | Example | Description |
 | --- | --- | --- |
 | `sender` | `+15555550123` | Number of the sender. |

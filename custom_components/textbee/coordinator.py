@@ -122,7 +122,7 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
     async def _async_setup(self) -> None:
         """Load the stored poll position."""
         stored = await self._store.async_load()
-        if stored is None or "seen" not in stored:
+        if stored is None or "newest" not in stored or "seen" not in stored:
             # Nothing stored, or an unknown layout: take a new baseline.
             return
         self._initialized = True
@@ -160,7 +160,10 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
 
     async def _async_take_baseline(self) -> None:
         """Mark the messages that exist now as seen, so they never fire."""
+        newest: datetime | None = None
         cutoff: datetime | None = None
+        seen: dict[str, str] = {}
+        last: dict[str, Any] | None = None
         cursor: str | None = None
         done = False
         for _ in range(MAX_PAGES_PER_POLL):
@@ -175,18 +178,19 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
                 if not message.get("_id") or created is None:
                     continue
                 if cutoff is None:
-                    self.newest = created
+                    newest = created
                     cutoff = created - LOOKBACK
-                    self._last = self._event_data(message)
+                    last = self._event_data(message)
                 if created < cutoff:
                     done = True
                     break
-                self.seen[message["_id"]] = message["createdAt"]
+                seen[message["_id"]] = message["createdAt"]
             if done or not page.has_more or not page.next_cursor:
                 break
             cursor = page.next_cursor
+        await self._async_save(newest, seen, last)
+        self.newest, self.seen, self._last = newest, seen, last
         self._initialized = True
-        await self._async_save()
 
     async def _async_fetch_new(self) -> None:
         """Fetch messages the coordinator has not seen and fire events."""
@@ -208,33 +212,43 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         if not new:
             return
 
+        # Build the new state first and keep it only after the save works.
+        newest = self.newest
+        seen = dict(self.seen)
+        last = self._last
         events = []
         for message, created in new:
-            self.seen[message["_id"]] = message["createdAt"]
+            seen[message["_id"]] = message["createdAt"]
             event_data = self._event_data(message)
             events.append(event_data)
-            if self.newest is None or created >= self.newest:
-                self.newest = created
-                self._last = event_data
+            if newest is None or created >= newest:
+                newest = created
+                last = event_data
 
-        if self.newest is not None:
-            cutoff = self.newest - LOOKBACK
-            self.seen = {
+        if newest is not None:
+            cutoff = newest - LOOKBACK
+            seen = {
                 message_id: stamp
-                for message_id, stamp in self.seen.items()
+                for message_id, stamp in seen.items()
                 if (parsed := _parse(stamp)) is not None and parsed >= cutoff
             }
 
         # Save first: after a crash a message is missed rather than fired twice.
-        await self._async_save()
+        await self._async_save(newest, seen, last)
+        self.newest, self.seen, self._last = newest, seen, last
         for event_data in events:
             self.hass.bus.async_fire(EVENT_SMS_RECEIVED, event_data)
 
-    async def _async_save(self) -> None:
+    async def _async_save(
+        self,
+        newest: datetime | None,
+        seen: dict[str, str],
+        last: dict[str, Any] | None,
+    ) -> None:
         await self._store.async_save(
             {
-                "newest": _iso(self.newest) if self.newest else None,
-                "seen": self.seen,
-                "last_message": self._last,
+                "newest": _iso(newest) if newest else None,
+                "seen": seen,
+                "last_message": last,
             }
         )
