@@ -738,12 +738,14 @@ async def step_screenshots(run: Run) -> str:
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
-            page = await browser.new_page(viewport={"width": 1280, "height": 900})
-            await page.goto(f"{run.url}/", wait_until="load")
-            await page.evaluate(
-                "tokens => localStorage.setItem('hassTokens', tokens)",
-                json.dumps(run.browser_tokens),
+            context = await browser.new_context(viewport={"width": 1280, "height": 900})
+            # The frontend reads its login from local storage. Keep tokens
+            # that the frontend refreshed on an earlier page.
+            tokens = json.dumps(json.dumps(run.browser_tokens))
+            await context.add_init_script(
+                f"if (!localStorage.hassTokens) localStorage.hassTokens = {tokens};"
             )
+            page = await context.new_page()
             dashboard = "/config/integrations/dashboard"
             card_text = "Add integration" if run.dry_run else DOMAIN
             shots = [await capture(page, run, dashboard, "integrations", card_text)]
