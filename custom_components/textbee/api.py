@@ -8,7 +8,7 @@ from typing import Any
 
 import aiohttp
 
-from .const import DEFAULT_BASE_URL
+from .const import CLIENT_NAME, DEFAULT_BASE_URL
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 
@@ -82,7 +82,11 @@ class TextbeeClient:
         headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Send one request and return the JSON body."""
-        request_headers = {"x-api-key": self._api_key, "Accept": "application/json"}
+        request_headers = {
+            "x-api-key": self._api_key,
+            "x-sdk-client": CLIENT_NAME,
+            "Accept": "application/json",
+        }
         if headers:
             request_headers.update(headers)
         try:

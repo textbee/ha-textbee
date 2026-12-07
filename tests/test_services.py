@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 import uuid
 
 import pytest
@@ -19,6 +21,8 @@ from homeassistant.setup import async_setup_component
 from custom_components.textbee.const import CONF_RECIPIENTS, DOMAIN
 
 from .conftest import DEVICE_ID, FakeTextbee, setup_entry
+
+MANIFEST = "custom_components/textbee/manifest.json"
 
 
 def send_calls(aioclient_mock: AiohttpClientMocker) -> list[tuple]:
@@ -67,6 +71,8 @@ async def test_send_sms(
     assert len(calls) == 1
     headers = calls[0][3]
     assert headers["x-api-key"] == "test-api-key"
+    manifest = json.loads(Path(__file__).parents[1].joinpath(MANIFEST).read_text())
+    assert headers["x-sdk-client"] == f"textbee-home-assistant/{manifest['version']}"
     assert uuid.UUID(headers["Idempotency-Key"]).version == 4
 
 

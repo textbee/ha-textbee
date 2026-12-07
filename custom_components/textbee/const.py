@@ -6,6 +6,10 @@ DOMAIN: Final = "textbee"
 
 DEFAULT_BASE_URL: Final = "https://api.textbee.dev/api/v1"
 
+# Keep in step with "version" in manifest.json.
+VERSION: Final = "1.0.0"
+CLIENT_NAME: Final = f"textbee-home-assistant/{VERSION}"
+
 CONF_ADVANCED: Final = "advanced_options"
 CONF_DEVICE_ID: Final = "device_id"
 CONF_RECEIVE_SMS: Final = "receive_sms"
