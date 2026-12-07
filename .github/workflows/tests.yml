@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: pytest (Home Assistant ${{ matrix.ha }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported release, the minimum in hacs.json.
+          - ha: "2026.3.1"
+            phcc: "0.13.317"
+          # Newest release with a published test package.
+          - ha: "2026.10.4"
+            phcc: "0.13.375"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - name: Install test packages
+        run: pip install "pytest-homeassistant-custom-component==${{ matrix.phcc }}"
+      - name: Run tests
+        run: python -m pytest -v
