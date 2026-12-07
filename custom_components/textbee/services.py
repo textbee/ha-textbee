@@ -45,8 +45,8 @@ def normalize_recipients(value: Any) -> list[str]:
         if not isinstance(item, str):
             raise vol.Invalid(
                 "Phone numbers must be text. In YAML put each number in quotes, "
-                "for example \"+15555550123\". In a template, return a list, "
-                "for example \"{{ [trigger.event.data.sender] }}\""
+                'for example "+15555550123". In a template, return a list, '
+                'for example "{{ [trigger.event.data.sender] }}"'
             )
         recipients.extend(part.strip() for part in item.split(",") if part.strip())
     if not recipients:

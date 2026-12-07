@@ -42,8 +42,8 @@ def _parse(value: Any) -> datetime | None:
 
 def _iso(value: datetime) -> str:
     """Format a time the way the API expects in the from filter."""
-    return value.astimezone(UTC).isoformat(timespec="milliseconds").replace(
-        "+00:00", "Z"
+    return (
+        value.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     )
 
 
