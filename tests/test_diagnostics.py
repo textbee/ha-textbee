@@ -31,6 +31,7 @@ async def test_diagnostics_redacts_secrets(
     assert result["device"]["model"] == "Pixel 8"
     assert result["receive"]["last_message"]["sender"] == REDACTED
     assert result["receive"]["last_message"]["message"] == REDACTED
-    assert result["receive"]["since"] == "2026-12-01T10:00:00.000Z"
+    assert result["receive"]["newest_created_at"] == "2026-12-01T10:00:00+00:00"
+    assert result["receive"]["seen_count"] == 1
     assert "test-api-key" not in str(result)
     assert "secret" not in str(result)

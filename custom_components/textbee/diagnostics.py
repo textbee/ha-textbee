@@ -20,6 +20,8 @@ TO_REDACT = {
     "osBuildFingerprint",
     "sender",
     "message",
+    "displayName",
+    "sim_name",
 }
 
 
@@ -36,8 +38,10 @@ async def async_get_config_entry_diagnostics(
             "update_interval": coordinator.update_interval.total_seconds()
             if coordinator.update_interval
             else None,
-            "since": coordinator.since,
-            "seen_ids_count": len(coordinator.seen_ids),
+            "newest_created_at": coordinator.newest.isoformat()
+            if coordinator.newest
+            else None,
+            "seen_count": len(coordinator.seen),
             "last_message": async_redact_data(coordinator.data or {}, TO_REDACT),
         }
     return {

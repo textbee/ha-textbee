@@ -66,7 +66,7 @@ async def test_old_messages_never_fire(
     assert first["direction"] == "received"
     assert first["deviceIds"] == DEVICE_ID
     assert first["order"] == "desc"
-    assert first["limit"] == "1"
+    assert first["limit"] == "100"
 
 
 async def test_new_messages_fire_once(
@@ -103,10 +103,11 @@ async def test_new_messages_fire_once(
     }
     assert hass.states.get(SENSOR).attributes["message"] == "second"
 
-    # The next poll starts at the newest message and fires nothing new.
+    # The next poll reads from 2 minutes before the newest message and fires
+    # nothing new.
     await poll(hass, config_entry)
     assert ids(events) == ["b1", "b2"]
-    assert fake_api.message_queries[-1]["from"] == "2026-12-01T10:05:00.000Z"
+    assert fake_api.message_queries[-1]["from"] == "2026-12-01T10:03:00.000Z"
     assert fake_api.message_queries[-1]["order"] == "asc"
 
 
@@ -128,6 +129,40 @@ async def test_same_timestamp_is_not_lost(
 
     await poll(hass, config_entry)
     assert ids(events) == ["a2", "a0"]
+
+
+async def test_baseline_tie_never_fires(
+    hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
+) -> None:
+    """Old messages stored in the same millisecond as the newest never fire."""
+    fake_api.messages = [
+        make_message("t1", "2026-12-01T10:00:00.000Z"),
+        make_message("t2", "2026-12-01T10:00:00.000Z"),
+        make_message("t3", "2026-12-01T09:59:30.000Z"),
+    ]
+    events = async_capture_events(hass, EVENT_SMS_RECEIVED)
+    await setup_entry(hass, config_entry)
+    await poll(hass, config_entry)
+    assert events == []
+
+
+async def test_late_insert_inside_window_fires(
+    hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
+) -> None:
+    """A message that shows up after a newer one, with an older time, still fires."""
+    fake_api.messages = [make_message("a1", "2026-12-01T10:00:00.000Z")]
+    events = async_capture_events(hass, EVENT_SMS_RECEIVED)
+    await setup_entry(hass, config_entry)
+
+    fake_api.messages.append(make_message("a3", "2026-12-01T10:05:00.000Z"))
+    await poll(hass, config_entry)
+    fake_api.messages.append(make_message("a2", "2026-12-01T10:04:30.000Z"))
+    await poll(hass, config_entry)
+    await poll(hass, config_entry)
+
+    assert ids(events) == ["a3", "a2"]
+    # The sensor keeps the newest message.
+    assert hass.states.get(SENSOR).state == "2026-12-01T10:05:00+00:00"
 
 
 async def test_empty_account_then_first_message(

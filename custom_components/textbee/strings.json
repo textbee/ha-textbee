@@ -120,6 +120,9 @@
     "send_failed": {
       "message": "textbee did not send the SMS: {error}"
     },
+    "send_unknown": {
+      "message": "The connection to textbee broke during the send, so the SMS may have been sent. Check the textbee dashboard before you try again. Details: {error}"
+    },
     "entry_not_found": {
       "message": "No textbee entry with the id {entry_id} exists."
     },

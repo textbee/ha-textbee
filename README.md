@@ -74,11 +74,13 @@ data:
 | Field | Required | Description |
 | --- | --- | --- |
 | `config_entry_id` | Yes | The textbee entry of the phone that sends. |
-| `recipients` | Yes | A list of phone numbers, or one string with numbers separated by commas. Use the international format, for example `+15555550123`. |
+| `recipients` | Yes | A list of phone numbers, or one string with numbers separated by commas. Use the international format, for example `+15555550123`. Put each number in quotes in YAML. |
 | `message` | Yes | The text of the SMS. |
 | `sim_slot` | No | `1` for SIM 1, `2` for SIM 2. Leave it out to use the default SIM of the phone. |
 
 Each recipient counts as one message on your textbee plan.
+
+Phone numbers must be text. Without quotes, YAML reads `+15555550123` as the number 15555550123 and drops the plus, so the action refuses it. A template that returns only a number has the same problem. Return a list instead, for example `"{{ [trigger.event.data.sender] }}"`.
 
 The action can return the result. Add `response_variable` to use it:
 
@@ -94,6 +96,8 @@ response_variable: sms
 `sms.sms_batch_id` then holds the textbee batch id. You can look the batch up in the textbee dashboard.
 
 If textbee does not accept the SMS, the action fails with the reason textbee gives, for example a used up daily limit. The integration does not retry a failed send. Every call sends a new idempotency key, so textbee never sends the same request twice.
+
+If the connection breaks during a send, the SMS may already be on its way. The error then says so. Check the textbee dashboard before you send again.
 
 ## Notify entity
 
@@ -112,7 +116,7 @@ The title, when you give one, is put on its own line before the message.
 
 ## Received SMS
 
-With **Receive SMS** on, every new SMS on the phone fires the `textbee_sms_received` event. SMS that were on the account before you set up the integration never fire an event.
+With **Receive SMS** on, every new SMS on the phone fires the `textbee_sms_received` event. SMS that were on the account before you set up the integration never fire an event. SMS that arrive while Home Assistant is off fire when it starts again.
 
 | Event data | Example | Description |
 | --- | --- | --- |
@@ -144,7 +148,7 @@ actions:
   - action: textbee.send_sms
     data:
       config_entry_id: "{{ trigger.event.data.config_entry_id }}"
-      recipients: "{{ trigger.event.data.sender }}"
+      recipients: "{{ [trigger.event.data.sender] }}"
       message: "Alarm is {{ states('alarm_control_panel.home') }}."
 ```
 

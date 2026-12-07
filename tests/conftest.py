@@ -93,6 +93,7 @@ class FakeTextbee:
         self.messages: list[dict[str, Any]] = []
         self.message_queries: list[dict[str, str]] = []
         self.sent: list[dict[str, Any]] = []
+        self.send_attempts = 0
         self.failures: dict[str, tuple[int, Any] | Exception] = {}
         self.send_result: dict[str, Any] = {
             "success": True,
@@ -111,6 +112,8 @@ class FakeTextbee:
     ) -> AiohttpClientMockResponse:
         """Answer one request."""
         path = url.path.split("/api/v1", 1)[1]
+        if path == "/gateway/send-sms":
+            self.send_attempts += 1
         for prefix, failure in self.failures.items():
             if path.startswith(prefix):
                 if isinstance(failure, Exception):

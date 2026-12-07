@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import TextbeeAuthError, TextbeeClient, TextbeeError
 from .const import (
@@ -26,6 +27,24 @@ _LOGGER = logging.getLogger(__name__)
 
 # 10 pages of 100 messages. A larger backlog continues on the next poll.
 MAX_PAGES_PER_POLL = 10
+PAGE_SIZE = 100
+
+# Each poll reads again this far back from the newest message it has seen.
+# A message whose createdAt is a little older than one already read (two
+# uploads at the same moment, or clocks of two API servers) is still found.
+LOOKBACK = timedelta(minutes=2)
+
+
+def _parse(value: Any) -> datetime | None:
+    """Parse an API timestamp."""
+    return dt_util.parse_datetime(value) if isinstance(value, str) else None
+
+
+def _iso(value: datetime) -> str:
+    """Format a time the way the API expects in the from filter."""
+    return value.astimezone(UTC).isoformat(timespec="milliseconds").replace(
+        "+00:00", "Z"
+    )
 
 
 def sms_event_data(
@@ -61,10 +80,10 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
     The data is the event data of the newest received message, or None.
 
     Dedupe: the coordinator keeps the createdAt of the newest message it has
-    seen and the ids of the messages with that exact createdAt. Each poll asks
-    for messages with createdAt at or after that time, oldest first, and skips
-    the ids it already knows. The state is stored on disk, so a restart does
-    not fire old messages again.
+    seen, and the ids and createdAt of every message seen in the LOOKBACK
+    window before it. Each poll asks for messages with createdAt from the
+    start of that window, oldest first, and skips the ids it knows. The state
+    is saved before events fire, so a restart never fires a message twice.
     """
 
     config_entry: TextbeeConfigEntry
@@ -93,8 +112,8 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         self.ha_device_id = ha_device_id
         self._store = store
         self._initialized = False
-        self.since: str | None = None
-        self.seen_ids: set[str] = set()
+        self.newest: datetime | None = None
+        self.seen: dict[str, str] = {}
         self._last: dict[str, Any] | None = None
 
     async def _async_setup(self) -> None:
@@ -103,8 +122,8 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         if stored is None:
             return
         self._initialized = True
-        self.since = stored.get("since")
-        self.seen_ids = set(stored.get("seen_ids") or [])
+        self.newest = _parse(stored.get("newest"))
+        self.seen = dict(stored.get("seen") or {})
         self._last = stored.get("last_message")
 
     async def _async_update_data(self) -> dict[str, Any] | None:
@@ -135,31 +154,48 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         )
 
     async def _async_take_baseline(self) -> None:
-        """Remember the newest existing message so it never fires an event."""
-        page = await self.client.async_get_received_messages(
-            self.textbee_device_id, newest_first=True, limit=1
-        )
-        if page.messages:
-            newest = page.messages[0]
-            self.since = newest.get("createdAt")
-            self.seen_ids = {newest["_id"]} if newest.get("_id") else set()
-            self._last = self._event_data(newest)
+        """Mark the messages that exist now as seen, so they never fire."""
+        cutoff: datetime | None = None
+        cursor: str | None = None
+        done = False
+        for _ in range(MAX_PAGES_PER_POLL):
+            page = await self.client.async_get_received_messages(
+                self.textbee_device_id,
+                newest_first=True,
+                limit=PAGE_SIZE,
+                cursor=cursor,
+            )
+            for message in page.messages:
+                created = _parse(message.get("createdAt"))
+                if not message.get("_id") or created is None:
+                    continue
+                if cutoff is None:
+                    self.newest = created
+                    cutoff = created - LOOKBACK
+                    self._last = self._event_data(message)
+                if created < cutoff:
+                    done = True
+                    break
+                self.seen[message["_id"]] = message["createdAt"]
+            if done or not page.has_more or not page.next_cursor:
+                break
+            cursor = page.next_cursor
         self._initialized = True
         await self._async_save()
 
     async def _async_fetch_new(self) -> None:
-        """Fetch messages newer than the stored position and fire events."""
-        new: list[dict[str, Any]] = []
+        """Fetch messages the coordinator has not seen and fire events."""
+        since = _iso(self.newest - LOOKBACK) if self.newest else None
+        new: list[tuple[dict[str, Any], datetime]] = []
         cursor: str | None = None
         for _ in range(MAX_PAGES_PER_POLL):
             page = await self.client.async_get_received_messages(
-                self.textbee_device_id, since=self.since, cursor=cursor
+                self.textbee_device_id, since=since, cursor=cursor, limit=PAGE_SIZE
             )
-            new.extend(
-                message
-                for message in page.messages
-                if message.get("_id") and message["_id"] not in self.seen_ids
-            )
+            for message in page.messages:
+                created = _parse(message.get("createdAt"))
+                if message.get("_id") and created and message["_id"] not in self.seen:
+                    new.append((message, created))
             if not page.has_more or not page.next_cursor:
                 break
             cursor = page.next_cursor
@@ -167,29 +203,33 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         if not new:
             return
 
-        newest_created = new[-1].get("createdAt")
-        if newest_created:
-            boundary_ids = {
-                message["_id"]
-                for message in new
-                if message.get("createdAt") == newest_created
-            }
-            if newest_created == self.since:
-                boundary_ids |= self.seen_ids
-            self.since = newest_created
-            self.seen_ids = boundary_ids
-
-        for message in new:
+        events = []
+        for message, created in new:
+            self.seen[message["_id"]] = message["createdAt"]
             event_data = self._event_data(message)
-            self.hass.bus.async_fire(EVENT_SMS_RECEIVED, event_data)
-            self._last = event_data
+            events.append(event_data)
+            if self.newest is None or created >= self.newest:
+                self.newest = created
+                self._last = event_data
+
+        if self.newest is not None:
+            cutoff = self.newest - LOOKBACK
+            self.seen = {
+                message_id: stamp
+                for message_id, stamp in self.seen.items()
+                if (parsed := _parse(stamp)) is not None and parsed >= cutoff
+            }
+
+        # Save first: after a crash a message is missed rather than fired twice.
         await self._async_save()
+        for event_data in events:
+            self.hass.bus.async_fire(EVENT_SMS_RECEIVED, event_data)
 
     async def _async_save(self) -> None:
         await self._store.async_save(
             {
-                "since": self.since,
-                "seen_ids": sorted(self.seen_ids),
+                "newest": _iso(self.newest) if self.newest else None,
+                "seen": self.seen,
                 "last_message": self._last,
             }
         )

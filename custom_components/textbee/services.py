@@ -34,12 +34,21 @@ if TYPE_CHECKING:
 
 
 def normalize_recipients(value: Any) -> list[str]:
-    """Accept a list or a comma separated string of numbers."""
+    """Accept a list or a comma separated string of phone numbers.
+
+    Numbers must be text. YAML and templates turn an unquoted +15555550123
+    into the number 15555550123, which drops the plus and can reach a
+    different person, so numbers that are not text are refused.
+    """
     recipients: list[str] = []
     for item in cv.ensure_list(value):
-        if not isinstance(item, (str, int)):
-            raise vol.Invalid("Recipients must be phone numbers")
-        recipients.extend(part.strip() for part in str(item).split(",") if part.strip())
+        if not isinstance(item, str):
+            raise vol.Invalid(
+                "Phone numbers must be text. In YAML put each number in quotes, "
+                "for example \"+15555550123\". In a template, return a list, "
+                "for example \"{{ [trigger.event.data.sender] }}\""
+            )
+        recipients.extend(part.strip() for part in item.split(",") if part.strip())
     if not recipients:
         raise vol.Invalid("At least one recipient is required")
     return recipients
@@ -81,15 +90,16 @@ async def async_send_sms(
             translation_domain=DOMAIN, translation_key="invalid_auth"
         ) from err
     except TextbeeConnectionError as err:
+        # The request may have reached textbee before the connection failed.
         raise HomeAssistantError(
             translation_domain=DOMAIN,
-            translation_key="cannot_connect",
+            translation_key="send_unknown",
             translation_placeholders={"error": str(err)},
         ) from err
     except TextbeeApiError as err:
         raise HomeAssistantError(
             translation_domain=DOMAIN,
-            translation_key="send_failed",
+            translation_key="send_unknown" if err.status < 400 else "send_failed",
             translation_placeholders={"error": str(err)},
         ) from err
 

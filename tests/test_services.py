@@ -14,6 +14,7 @@ import voluptuous as vol
 from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.setup import async_setup_component
 
 from custom_components.textbee.const import CONF_RECIPIENTS, DOMAIN
 
@@ -225,6 +226,77 @@ async def test_send_sms_rejects_empty_recipients(
             blocking=True,
         )
     assert fake_api.sent == []
+
+
+async def test_send_sms_rejects_numbers_that_are_not_text(
+    hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
+) -> None:
+    """An unquoted number loses its plus in YAML, so it is refused."""
+    await setup_entry(hass, config_entry)
+    with pytest.raises((vol.Invalid, ServiceValidationError)):
+        await hass.services.async_call(
+            DOMAIN,
+            "send_sms",
+            {
+                "config_entry_id": config_entry.entry_id,
+                "recipients": [15555550123],
+                "message": "Hi",
+            },
+            blocking=True,
+        )
+    assert fake_api.sent == []
+
+
+async def test_send_sms_template_list_keeps_plus(
+    hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
+) -> None:
+    """The template form from the README keeps the plus of the number."""
+    await setup_entry(hass, config_entry)
+    await async_setup_component(
+        hass,
+        "script",
+        {
+            "script": {
+                "reply": {
+                    "sequence": [
+                        {
+                            "action": "textbee.send_sms",
+                            "data": {
+                                "config_entry_id": config_entry.entry_id,
+                                "recipients": "{{ [sender] }}",
+                                "message": "Got it",
+                            },
+                        }
+                    ]
+                }
+            }
+        },
+    )
+    await hass.services.async_call(
+        "script", "reply", {"sender": "+15555550123"}, blocking=True
+    )
+    assert fake_api.sent[0]["recipients"] == ["+15555550123"]
+
+
+async def test_send_sms_timeout_may_have_sent(
+    hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
+) -> None:
+    """A broken connection on send says the SMS may be sent, and does not retry."""
+    await setup_entry(hass, config_entry)
+    fake_api.failures["/gateway/send-sms"] = TimeoutError()
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN,
+            "send_sms",
+            {
+                "config_entry_id": config_entry.entry_id,
+                "recipients": ["+15555550123"],
+                "message": "Hi",
+            },
+            blocking=True,
+        )
+    assert err.value.translation_key == "send_unknown"
+    assert fake_api.send_attempts == 1
 
 
 async def test_notify_entity(
