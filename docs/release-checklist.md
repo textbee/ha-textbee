@@ -1,0 +1,87 @@
+# Release checklist
+
+Steps to publish the first release and list the integration in HACS. Checked in December 2026.
+
+## 1. Brand images: current rule
+
+- Since Home Assistant 2026.3, a custom integration ships its own brand images in `custom_components/<domain>/brand/`.
+- Local images take precedence over images in the home-assistant/brands repository.
+- The home-assistant/brands repository calls its `custom_integrations` folder legacy. No pull request there is needed.
+- HACS checks for a `brand` folder with at least `icon.png`. It falls back to the brands repository only when the folder is missing.
+- Icon size: 256 x 256 px for `icon.png` and 512 x 512 px for `icon@2x.png`. A square mark needs no separate logo. Home Assistant uses the icon instead.
+- This repository has `brand/icon.png` and `brand/icon@2x.png`. Nothing else is needed.
+
+Sources:
+
+- https://developers.home-assistant.io/docs/core/integration/brand_images
+- https://developers.home-assistant.io/docs/creating_integration_file_structure#brand-images---brand
+- https://github.com/home-assistant/brands/blob/master/README.md
+- https://contributors.home-assistant.io/blog/2026/02/24/brands-proxy-api/
+- https://hacs.xyz/docs/publish/integration
+- https://hacs.xyz/docs/publish/include
+
+## 2. Publish steps, in order
+
+1. Review the code and the README.
+2. Make the repository public:
+   ```
+   gh repo edit textbee/ha-textbee --visibility public --accept-visibility-change-consequences
+   ```
+3. Run the Validate workflow again. The HACS job only runs on a public repository.
+   ```
+   gh workflow run validate.yml -R textbee/ha-textbee
+   ```
+4. Check that "HACS validation" and "hassfest" both pass. The HACS job must have no `ignore` key. Copy the two job URLs.
+5. Create a full GitHub release, not only a tag:
+   ```
+   gh release create v1.0.0 -R textbee/ha-textbee --title "v1.0.0" --notes "First release."
+   ```
+6. Fork https://github.com/hacs/default from a personal account. HACS needs the pull request to be editable, so do not use an organization account.
+7. In the fork, create a new branch from `master`.
+8. Add `"textbee/ha-textbee"` to the `integration` file. Keep the list in alphabetical order.
+9. Open the pull request with the text in section 3. Fill in the two run URLs from step 4.
+10. Do not request reviews. The HACS team reviews in queue order, which can take months.
+
+## 3. hacs/default pull request text
+
+```
+Add textbee/ha-textbee: send and receive SMS in Home Assistant through your own Android phone with textbee (open source SMS gateway).
+
+## Checklist
+- [x] I've read the [publishing documentation](https://hacs.xyz/docs/publish/start).
+- [x] I've added the [HACS action](https://hacs.xyz/docs/publish/action) to my repository.
+- [x] (For integrations only) I've added the [hassfest action](https://developers.home-assistant.io/blog/2020/04/16/hassfest/) to my repository.
+- [x] The actions are passing without any disabled checks in my repository.
+- [x] I've added a link to the action run on my repository below in the links section.
+- [x] I've created a new release of the repository after the validation actions were run successfully.
+
+## Links
+Link to current release: <https://github.com/textbee/ha-textbee/releases/tag/v1.0.0>
+Link to successful HACS action (without the `ignore` key): <HACS JOB URL FROM STEP 4>
+Link to successful hassfest action (if integration): <HASSFEST JOB URL FROM STEP 4>
+```
+
+## 4. Open risks
+
+- **Domain clash.** Another custom integration, onoffautomations/home-assistant-textbee, also uses the domain `textbee`. It is not in the HACS default list. Both cannot be installed at the same time. Its icons are in the legacy brands folder. Our local `brand` folder takes precedence on Home Assistant 2026.3 and newer.
+- **Paging text in the API spec.** The spec for `GET /gateway/messages` says to resume from the last `nextCursor`. The server returns `nextCursor: null` on the last page. The integration does not use the cursor between polls, so it is not affected. The spec text should be corrected.
+- **Very late SMS.** The API stores an SMS that reaches the server more than 24 hours late with its receive time. If the integration has already moved past that time, the SMS does not fire an event.
+- **Late or unreadable messages.** A message that shows up more than 2 minutes after a newer one, or that has an unreadable time, does not fire an event.
+- **Old self-hosted servers.** Receiving uses `GET /gateway/messages`. A self-hosted server without this endpoint cannot receive.
+- **Plain HTTP.** A self-hosted base URL may use `http://` for local servers. The API key then travels without encryption on that network.
+- **Test coverage of new releases.** The newest test package covers Home Assistant 2026.10.4. Releases 2026.11 and 2026.12 are only checked by hassfest, not by the test suite.
+- **API load.** Each entry polls once per minute by default.
+- **No real device test yet.** All tests use a mocked API. Run section 5 before the release.
+
+## 5. Manual test on a real Home Assistant
+
+1. In HACS, add `https://github.com/textbee/ha-textbee` as a custom repository of type Integration. While the repository is private, HACS needs a token with access. Otherwise do this after step 2 of section 2. Download it and restart Home Assistant.
+2. Add the textbee integration. First enter a wrong key. Expect "The API key is not valid". Then enter a real key and choose the phone. Check that the device and `sensor.<phone>_last_received_sms` exist. The sensor shows the time of the last SMS.
+3. In Developer tools > Actions, run `textbee.send_sms`. Choose the phone, set `recipients: ["+<your number>"]` and a message, and turn on "Return response". Expect an `sms_batch_id`, the SMS on your phone and one batch in the textbee dashboard.
+4. Run the action again with `recipients: [15555550123]`, without quotes. Expect the error "Phone numbers must be text". Nothing is sent.
+5. In Developer tools > Events, listen to `textbee_sms_received`. Send an SMS to the phone from another phone. Expect one event within about 60 seconds. Older SMS must not fire. Note: a message that shows up in textbee more than 2 minutes after a newer one does not fire.
+6. Restart Home Assistant. No old events fire. Send another SMS to the phone. Expect exactly one event.
+7. In Configure, set Default recipients to your number. Run `notify.send_message` on `notify.<phone>` with a title. The SMS shows the title on the first line.
+8. In Configure, turn off Receive SMS. The sensor goes away. Send an SMS to the phone. Turn Receive SMS on again. That SMS fires no event.
+9. Revoke the API key in the textbee dashboard. Within a minute, Home Assistant asks for a new key. Enter a new key from the same account. The entry reloads.
+10. Download the diagnostics. Check that the file has no API key, no phone numbers and no message text.
