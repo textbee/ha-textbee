@@ -12,7 +12,9 @@ line-length = 88
 select = ["B", "E", "F", "I", "PL", "RUF", "SIM", "UP", "W"]
 ignore = [
   "E501",    # the formatter handles line length
+  "PLR0911", # error mapping reads better as early returns
   "PLR0913", # Home Assistant handlers take many arguments
+  "PLR0917", # same as PLR0913 for positional arguments
   "PLR2004", # status codes read better inline
 ]
 

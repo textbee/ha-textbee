@@ -20,7 +20,8 @@ jobs:
           python-version: "3.14"
       - run: pip install ruff==0.17.6
       - run: ruff check --output-format=github .
-      - run: ruff format --diff .
+      - if: success() || failure()
+        run: ruff format --diff .
 
   translations:
     name: translations match

@@ -15,7 +15,6 @@ from homeassistant.helpers import device_registry as dr
 
 from custom_components.textbee.const import (
     CONF_RECEIVE_SMS,
-    DOMAIN,
     EVENT_SMS_RECEIVED,
 )
 from custom_components.textbee.coordinator import TextbeeReceiveCoordinator
@@ -86,8 +85,9 @@ async def test_new_messages_fire_once(
     await poll(hass, config_entry)
     assert ids(events) == ["b1", "b2"]
 
-    ha_device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, DEVICE_ID)})
-    assert ha_device is not None
+    (ha_device,) = dr.async_entries_for_config_entry(
+        dr.async_get(hass), config_entry.entry_id
+    )
     assert events[0].data == {
         "config_entry_id": config_entry.entry_id,
         "device_id": ha_device.id,

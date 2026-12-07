@@ -21,6 +21,9 @@ jobs:
 
   hacs:
     name: HACS validation
+    # The HACS action refuses private repositories. It runs once the
+    # repository is public.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main

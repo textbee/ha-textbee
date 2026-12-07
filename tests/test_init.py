@@ -21,8 +21,11 @@ async def test_setup_and_unload(
     await setup_entry(hass, config_entry)
     assert config_entry.state is ConfigEntryState.LOADED
 
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, DEVICE_ID)})
-    assert device is not None
+    registry = dr.async_get(hass)
+    devices = dr.async_entries_for_config_entry(registry, config_entry.entry_id)
+    assert len(devices) == 1
+    device = devices[0]
+    assert device.identifiers == {(DOMAIN, DEVICE_ID)}
     assert device.name == "Pixel 8"
     assert device.manufacturer == "Google"
     assert device.sw_version == "2.10.0"
