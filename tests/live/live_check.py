@@ -720,21 +720,45 @@ async def step_diagnostics(run: Run) -> str:
     return f"{len(text)} bytes, no API key, phone number or message text"
 
 
-async def capture(page: Page, run: Run, path: str, name: str, text: str) -> str:
-    """Open a page, wait for a text on it and save a screenshot."""
+async def capture(page: Page, run: Run, shot: tuple[str, str, str, str]) -> bool:
+    """Open a page, wait for a text on it and save a screenshot.
+
+    A shot is (path, file name, text to wait for, button to click first).
+    Return False when the text did not show up.
+    """
+    path, name, text, click = shot
     await page.goto(f"{run.url}{path}", wait_until="load")
-    note = ""
+    if click:
+        button = page.get_by_role("button", name=click, exact=True)
+        with contextlib.suppress(PlaywrightTimeoutError):
+            await button.click(timeout=15_000)
+    shown = True
     try:
         await page.get_by_text(text).first.wait_for(timeout=30_000)
     except PlaywrightTimeoutError:
-        note = f" ({text!r} not shown)"
+        shown = False
     await page.wait_for_timeout(3000)
     await page.screenshot(path=run.out_dir / f"{name}.png")
-    return f"{name}.png{note}"
+    return shown
 
 
 async def step_screenshots(run: Run) -> str:
     """Log in with a browser and capture the main pages."""
+    dashboard = "/config/integrations/dashboard"
+    card = "Add integration" if run.dry_run else DOMAIN
+    shots = [
+        (dashboard, "integrations", card, ""),
+        # The add link first asks "Do you want to set up textbee?".
+        (f"{dashboard}/add?domain={DOMAIN}", "config-flow", "Connect to textbee", "OK"),
+    ]
+    if not run.dry_run:
+        device = f"/config/devices/device/{run.ha_device_id}"
+        shots += [
+            (f"/config/integrations/integration/{DOMAIN}", "integration", card, ""),
+            (device, "device", run.entry_title, ""),
+        ]
+    problems: list[str] = []
+    icons = 0
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
@@ -746,28 +770,21 @@ async def step_screenshots(run: Run) -> str:
                 f"if (!localStorage.hassTokens) localStorage.hassTokens = {tokens};"
             )
             page = await context.new_page()
-            dashboard = "/config/integrations/dashboard"
-            card_text = "Add integration" if run.dry_run else DOMAIN
-            shots = [await capture(page, run, dashboard, "integrations", card_text)]
-            icons = await page.locator(
-                f'img[src*="/api/brands/integration/{DOMAIN}/icon"]'
-            ).count()
-            add_flow = f"{dashboard}/add?domain={DOMAIN}"
-            pages = [(add_flow, "config-flow", "Connect to textbee")]
-            if not run.dry_run:
-                integration = f"/config/integrations/integration/{DOMAIN}"
-                device = f"/config/devices/device/{run.ha_device_id}"
-                pages += [
-                    (integration, "integration", run.entry_title),
-                    (device, "device", run.entry_title),
-                ]
-            for path, name, text in pages:
-                shots.append(await capture(page, run, path, name, text))
+            for shot in shots:
+                if not await capture(page, run, shot):
+                    problems.append(f"{shot[2]!r} not shown on {shot[1]}.png")
+                if shot[1] == "integrations":
+                    icons = await page.locator(
+                        f'img[src*="/api/brands/integration/{DOMAIN}/icon"]'
+                    ).count()
         finally:
             await browser.close()
     if not run.dry_run and not icons:
-        raise CheckFailed(f"no textbee icon on the integrations page: {shots}")
-    return f"{', '.join(shots)}; textbee icons on the integrations page: {icons}"
+        problems.append("no textbee icon on the integrations page")
+    if problems:
+        raise CheckFailed("; ".join(problems))
+    names = ", ".join(f"{shot[1]}.png" for shot in shots)
+    return f"{names}; textbee icons on the integrations page: {icons}"
 
 
 @dataclass(frozen=True)
