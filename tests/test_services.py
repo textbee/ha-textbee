@@ -305,6 +305,26 @@ async def test_send_sms_timeout_may_have_sent(
     assert fake_api.send_attempts == 1
 
 
+async def test_send_sms_answer_without_json_may_have_sent(
+    hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
+) -> None:
+    """A success status without a JSON object says the SMS may be sent."""
+    await setup_entry(hass, config_entry)
+    fake_api.failures["/gateway/send-sms"] = (200, "ok")
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN,
+            "send_sms",
+            {
+                "config_entry_id": config_entry.entry_id,
+                "recipients": ["+15555550123"],
+                "message": "Hi",
+            },
+            blocking=True,
+        )
+    assert err.value.translation_key == "send_unknown"
+
+
 async def test_notify_entity(
     hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
 ) -> None:

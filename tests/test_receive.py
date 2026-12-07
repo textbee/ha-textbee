@@ -219,6 +219,26 @@ async def test_restart_does_not_fire_again(
     assert ids(events) == ["a2", "a3"]
 
 
+async def test_unknown_store_layout_takes_new_baseline(
+    hass: HomeAssistant,
+    fake_api: FakeTextbee,
+    config_entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A stored position in an unknown layout never fires old messages."""
+    hass_storage[f"textbee.{config_entry.entry_id}"] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": f"textbee.{config_entry.entry_id}",
+        "data": {"since": "2026-12-01T09:00:00.000Z", "seen_ids": []},
+    }
+    fake_api.messages = [make_message("a1", "2026-12-01T10:00:00.000Z")]
+    events = async_capture_events(hass, EVENT_SMS_RECEIVED)
+    await setup_entry(hass, config_entry)
+    await poll(hass, config_entry)
+    assert events == []
+
+
 async def test_turning_receive_off_resets_position(
     hass: HomeAssistant, fake_api: FakeTextbee, config_entry: MockConfigEntry
 ) -> None:

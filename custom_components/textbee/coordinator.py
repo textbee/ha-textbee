@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
@@ -115,11 +116,14 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         self.newest: datetime | None = None
         self.seen: dict[str, str] = {}
         self._last: dict[str, Any] | None = None
+        # A manual refresh can overlap a scheduled one.
+        self._poll_lock = asyncio.Lock()
 
     async def _async_setup(self) -> None:
         """Load the stored poll position."""
         stored = await self._store.async_load()
-        if stored is None:
+        if stored is None or "seen" not in stored:
+            # Nothing stored, or an unknown layout: take a new baseline.
             return
         self._initialized = True
         self.newest = _parse(stored.get("newest"))
@@ -129,10 +133,11 @@ class TextbeeReceiveCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
     async def _async_update_data(self) -> dict[str, Any] | None:
         """Poll for new received messages."""
         try:
-            if self._initialized:
-                await self._async_fetch_new()
-            else:
-                await self._async_take_baseline()
+            async with self._poll_lock:
+                if self._initialized:
+                    await self._async_fetch_new()
+                else:
+                    await self._async_take_baseline()
         except TextbeeAuthError as err:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
