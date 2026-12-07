@@ -1,0 +1,12 @@
+{
+  "domain": "textbee",
+  "name": "textbee",
+  "codeowners": ["@vernu"],
+  "config_flow": true,
+  "documentation": "https://github.com/textbee/ha-textbee",
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/textbee/ha-textbee/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

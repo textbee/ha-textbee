@@ -1,0 +1,33 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "PL", "RUF", "SIM", "UP", "W"]
+ignore = [
+  "E501",    # the formatter handles line length
+  "PLR0913", # Home Assistant handlers take many arguments
+  "PLR2004", # status codes read better inline
+]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+combine-as-imports = true
+known-first-party = ["custom_components", "tests"]
+section-order = [
+  "future",
+  "standard-library",
+  "third-party",
+  "homeassistant",
+  "first-party",
+  "local-folder",
+]
+
+[tool.ruff.lint.isort.sections]
+homeassistant = ["homeassistant"]

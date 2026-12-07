@@ -1,0 +1,28 @@
+send_sms:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: textbee
+    recipients:
+      required: true
+      example: '["+15555550123"]'
+      selector:
+        text:
+          type: tel
+          multiple: true
+    message:
+      required: true
+      example: "The garage door is open."
+      selector:
+        text:
+          multiline: true
+    sim_slot:
+      required: false
+      example: 1
+      selector:
+        number:
+          min: 1
+          max: 8
+          mode: box

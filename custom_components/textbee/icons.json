@@ -1,0 +1,19 @@
+{
+  "entity": {
+    "notify": {
+      "sms": {
+        "default": "mdi:message-text"
+      }
+    },
+    "sensor": {
+      "last_received_sms": {
+        "default": "mdi:message-arrow-left"
+      }
+    }
+  },
+  "services": {
+    "send_sms": {
+      "service": "mdi:message-arrow-right"
+    }
+  }
+}

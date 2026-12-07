@@ -1,0 +1,130 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to textbee",
+        "description": "Enter an API key from your textbee dashboard. You find it at {dashboard_url} under API keys.",
+        "data": {
+          "api_key": "API key"
+        },
+        "data_description": {
+          "api_key": "The key the integration uses to send and read SMS."
+        },
+        "sections": {
+          "advanced_options": {
+            "name": "Advanced options",
+            "description": "Change this only if you run your own textbee server.",
+            "data": {
+              "url": "API base URL"
+            },
+            "data_description": {
+              "url": "Base URL of the textbee API, including /api/v1. The default is {default_url}."
+            }
+          }
+        }
+      },
+      "device": {
+        "title": "Choose a device",
+        "description": "Pick the Android device that sends and receives SMS for this entry. Add the integration again to use another device.",
+        "data": {
+          "device_id": "Device"
+        }
+      },
+      "reauth_confirm": {
+        "title": "New API key for {name}",
+        "description": "The API key for {name} no longer works. It may have been revoked. Enter a new key from the same textbee account.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The API key is not valid. Check that you copied the whole key and that it is not revoked.",
+      "cannot_connect": "Could not reach the textbee API. Check the internet connection and the API base URL.",
+      "invalid_url": "The API base URL does not point to a textbee API. It must end with /api/v1.",
+      "no_devices": "This account has no devices. Install the textbee app on an Android phone and sign in, then try again.",
+      "device_not_on_account": "This key belongs to an account that does not have this device. Use a key from the account the device is on.",
+      "unknown": "Unexpected error. Check the Home Assistant log for details."
+    },
+    "abort": {
+      "already_configured": "All devices on this account are already set up.",
+      "reauth_successful": "The new API key works. The integration reloaded."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "textbee options",
+        "data": {
+          "receive_sms": "Receive SMS",
+          "scan_interval": "Check for new SMS every",
+          "recipients": "Default recipients"
+        },
+        "data_description": {
+          "receive_sms": "Check textbee for SMS that reach this device. Each new SMS fires the textbee_sms_received event and updates the last received SMS sensor.",
+          "scan_interval": "Seconds between checks, from 30 to 600.",
+          "recipients": "Phone numbers for the notify entity, for example +15555550123. Leave empty to not create a notify entity."
+        }
+      }
+    }
+  },
+  "entity": {
+    "notify": {
+      "sms": {
+        "name": "SMS"
+      }
+    },
+    "sensor": {
+      "last_received_sms": {
+        "name": "Last received SMS"
+      }
+    }
+  },
+  "services": {
+    "send_sms": {
+      "name": "Send SMS",
+      "description": "Sends an SMS from a textbee device.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Device",
+          "description": "The textbee entry of the device that sends the SMS."
+        },
+        "recipients": {
+          "name": "Recipients",
+          "description": "Phone numbers to send to. Use the international format, for example +15555550123."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Text of the SMS."
+        },
+        "sim_slot": {
+          "name": "SIM slot",
+          "description": "SIM to send from: 1 for SIM 1, 2 for SIM 2. Leave empty to use the default SIM of the device."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "The textbee API key is not valid. Enter a new key in the integration settings."
+    },
+    "cannot_connect": {
+      "message": "Could not reach textbee: {error}"
+    },
+    "update_failed": {
+      "message": "Could not check textbee for new SMS: {error}"
+    },
+    "device_not_found": {
+      "message": "The device {device_id} is no longer on this textbee account. Remove this entry and add the device again."
+    },
+    "send_failed": {
+      "message": "textbee did not send the SMS: {error}"
+    },
+    "entry_not_found": {
+      "message": "No textbee entry with the id {entry_id} exists."
+    },
+    "entry_not_loaded": {
+      "message": "The textbee entry {title} is not loaded. Check the integration page for the reason."
+    }
+  }
+}
