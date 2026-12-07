@@ -106,7 +106,9 @@ class FakeTextbee:
     ) -> AiohttpClientMockResponse:
         return AiohttpClientMockResponse(method, url, status=status, json=body)
 
-    async def handle(self, method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
+    async def handle(
+        self, method: str, url: URL, data: Any
+    ) -> AiohttpClientMockResponse:
         """Answer one request."""
         path = url.path.split("/api/v1", 1)[1]
         for prefix, failure in self.failures.items():
@@ -129,8 +131,12 @@ class FakeTextbee:
             return self._response(method, url, HTTPStatus.OK, self._messages(url))
         if method.lower() == "post" and path == "/gateway/send-sms":
             self.sent.append(data)
-            return self._response(method, url, HTTPStatus.OK, {"data": self.send_result})
-        return self._response(method, url, HTTPStatus.NOT_FOUND, {"message": "Not Found"})
+            return self._response(
+                method, url, HTTPStatus.OK, {"data": self.send_result}
+            )
+        return self._response(
+            method, url, HTTPStatus.NOT_FOUND, {"message": "Not Found"}
+        )
 
     def _messages(self, url: URL) -> dict[str, Any]:
         """Filter, sort and page like GET /gateway/messages."""

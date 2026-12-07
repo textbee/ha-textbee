@@ -177,7 +177,11 @@ async def test_send_sms_unknown_entry(
         await hass.services.async_call(
             DOMAIN,
             "send_sms",
-            {"config_entry_id": "nope", "recipients": ["+15555550123"], "message": "Hi"},
+            {
+                "config_entry_id": "nope",
+                "recipients": ["+15555550123"],
+                "message": "Hi",
+            },
             blocking=True,
         )
     assert err.value.translation_key == "entry_not_found"
@@ -213,7 +217,11 @@ async def test_send_sms_rejects_empty_recipients(
         await hass.services.async_call(
             DOMAIN,
             "send_sms",
-            {"config_entry_id": config_entry.entry_id, "recipients": " , ", "message": "Hi"},
+            {
+                "config_entry_id": config_entry.entry_id,
+                "recipients": " , ",
+                "message": "Hi",
+            },
             blocking=True,
         )
     assert fake_api.sent == []

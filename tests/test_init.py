@@ -88,7 +88,11 @@ async def test_receive_off_skips_polling(
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=DEVICE_ID,
-        data={"api_key": "k", "url": "https://api.textbee.dev/api/v1", "device_id": DEVICE_ID},
+        data={
+            "api_key": "k",
+            "url": "https://api.textbee.dev/api/v1",
+            "device_id": DEVICE_ID,
+        },
         options={CONF_RECEIVE_SMS: False},
     )
     await setup_entry(hass, entry)

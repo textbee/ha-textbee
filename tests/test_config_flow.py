@@ -121,9 +121,7 @@ async def test_user_flow_errors(
     assert result["step_id"] == "device"
 
 
-async def test_user_flow_no_devices(
-    hass: HomeAssistant, fake_api: FakeTextbee
-) -> None:
+async def test_user_flow_no_devices(hass: HomeAssistant, fake_api: FakeTextbee) -> None:
     """An account without devices gets a clear error."""
     fake_api.devices = []
     result = await hass.config_entries.flow.async_init(
@@ -221,9 +219,7 @@ async def test_reauth_flow(
     assert config_entry.data[CONF_DEVICE_ID] == DEVICE_ID
 
 
-async def test_options_flow(
-    hass: HomeAssistant, config_entry: MockConfigEntry
-) -> None:
+async def test_options_flow(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
     """Options are saved and recipients are split and trimmed."""
     config_entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(config_entry.entry_id)

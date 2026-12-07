@@ -39,9 +39,7 @@ def normalize_recipients(value: Any) -> list[str]:
     for item in cv.ensure_list(value):
         if not isinstance(item, (str, int)):
             raise vol.Invalid("Recipients must be phone numbers")
-        recipients.extend(
-            part.strip() for part in str(item).split(",") if part.strip()
-        )
+        recipients.extend(part.strip() for part in str(item).split(",") if part.strip())
     if not recipients:
         raise vol.Invalid("At least one recipient is required")
     return recipients
@@ -52,9 +50,7 @@ SEND_SMS_SCHEMA = vol.Schema(
         vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string,
         vol.Required(ATTR_RECIPIENTS): normalize_recipients,
         vol.Required(ATTR_MESSAGE): vol.All(cv.string, vol.Length(min=1)),
-        vol.Optional(ATTR_SIM_SLOT): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=8)
-        ),
+        vol.Optional(ATTR_SIM_SLOT): vol.All(vol.Coerce(int), vol.Range(min=1, max=8)),
     }
 )
 
