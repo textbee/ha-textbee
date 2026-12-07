@@ -71,9 +71,87 @@ Link to successful hassfest action (if integration): <HASSFEST JOB URL FROM STEP
 - **Plain HTTP.** A self-hosted base URL may use `http://` for local servers. The API key then travels without encryption on that network.
 - **Test coverage of new releases.** The newest test package covers Home Assistant 2026.10.4. Releases 2026.11 and 2026.12 are only checked by hassfest, not by the test suite.
 - **API load.** Each entry polls once per minute by default.
-- **No real device test yet.** All tests use a mocked API. Run section 5 before the release.
+- **Real device test.** The pytest suite uses a mocked API. Run the live test in section 5 before the release.
 
-## 5. Manual test on a real Home Assistant
+## 5. Live test on a real Home Assistant
+
+The Live test workflow replaces the manual test. It starts a throwaway Home Assistant container on the GitHub runner, with this integration mounted. Then `tests/live/live_check.py` drives Home Assistant through its REST and websocket APIs against the real textbee API and your phone. The workflow runs only when you start it.
+
+A live run sends exactly one real SMS: from the phone to its own number. That one SMS tests both sending and receiving.
+
+Files:
+
+- Workflow: `.github/workflows/live-test.yml`. The Home Assistant version is `HA_IMAGE` at the top.
+- Test driver: `tests/live/live_check.py`.
+
+### 5.1 Set up once
+
+1. On the phone, the textbee app is signed in and can send and receive SMS. The phone must be able to send an SMS to its own number. Most carriers allow this.
+2. Add the repository secrets. Each command asks for the value:
+   ```
+   gh secret set TEXTBEE_API_KEY -R textbee/ha-textbee
+   gh secret set TEXTBEE_TEST_NUMBER -R textbee/ha-textbee
+   gh secret set TEXTBEE_DEVICE_ID -R textbee/ha-textbee
+   ```
+   - `TEXTBEE_API_KEY` (required): an API key of the account.
+   - `TEXTBEE_TEST_NUMBER` (required): the phone's own number in international format, for example `+15555550123`.
+   - `TEXTBEE_DEVICE_ID` (optional): the id of the phone in textbee. Set it only when the account has more than one device. Without it, the test uses the only device and fails when there are more.
+
+### 5.2 Run
+
+```
+gh workflow run live-test.yml -R textbee/ha-textbee
+gh run list -R textbee/ha-textbee -w live-test.yml -L 1
+gh run watch -R textbee/ha-textbee <run id>
+```
+
+A dry run needs no secrets and sends no SMS. It checks that Home Assistant starts, onboarding works, the integration loads, a wrong key shows the error, and the icon is served:
+
+```
+gh workflow run live-test.yml -R textbee/ha-textbee -f dry_run=true
+```
+
+Results:
+
+- The job summary has one line per step.
+- The artifact `live-test-<run id>` has the screenshots and `home-assistant.log`. The API key and the phone number are replaced in the log.
+- The job fails when a required step shows FAIL or NOT RUN.
+
+| Result | Meaning |
+| --- | --- |
+| PASS | The step works. |
+| FAIL | A required step failed. The job fails. |
+| WARN | An optional step failed (only the screenshots). The job does not fail. |
+| SKIP | The step is not part of a dry run. |
+| NOT RUN | An earlier step that it needs failed. |
+
+### 5.3 Steps
+
+| Step | Check | When it fails, look at |
+| --- | --- | --- |
+| 1 | The Home Assistant API answers within 5 minutes. | The image pull and the container log. |
+| 2 | Onboarding creates a throwaway owner with a random password. Home Assistant reaches the running state. | A changed onboarding API in a new Home Assistant version. |
+| 3 | `/api/brands/integration/textbee/icon.png?placeholder=no` returns exactly `brand/icon.png`. | A missing `brand` folder, or the icon of another integration with the domain `textbee`. |
+| 4a | The config flow starts and shows the API key form. This proves the integration loads. | Import errors in the log. |
+| 4b | A wrong key shows "The API key is not valid". | The API answered the wrong key with something other than HTTP 401, or the error mapping changed. |
+| 4c | The real key shows the device step. The test picks the device and the entry loads. | The secrets. A clear message says when the account has more than one device and `TEXTBEE_DEVICE_ID` is missing. |
+| 5 | The device and `sensor.<device>_last_received_sms` exist. The sensor is not unavailable. | The log for setup errors. |
+| 6 | The options set the poll interval to 30 seconds, the minimum. The test listens to `textbee_sms_received`. | The options flow. |
+| 7 | `textbee.send_sms` with a response returns an `sms_batch_id`. | The error text, the textbee dashboard and the phone. |
+| 8 | An event with the exact test text fires within 5 minutes. The details show the text and the last 4 digits of the sender. | The phone is offline, the app does not upload received SMS, the carrier blocks SMS to the own number, or the account encrypts messages. |
+| 9 | `recipients: [15555550123]`, a number and not text, fails with "Phone numbers must be text". Nothing is sent. | The recipient check in `services.py`. |
+| 10 | Home Assistant restarts. After 2 more polls, no event with a message id from before the restart fires again. The test reads the events from the recorder database, so events during startup count too. | The poll position store in `coordinator.py`. |
+| 11 | Default recipients in the options add the notify entity. The test sends nothing through it. | The options flow and `notify.py`. |
+| 12 | The diagnostics have no API key, no phone number and no message text. | `TO_REDACT` in `diagnostics.py`. |
+| 13 | Screenshots: integrations page with the textbee card and icon, config flow form, integration page and device page. Optional. | The screenshots in the artifact. Selectors can change with new frontend versions. |
+
+Step 9 uses an entry id that does not exist. The recipient check runs before the entry lookup, so the expected error is the same. If the check ever breaks, the call fails on the unknown entry and still sends no second SMS.
+
+Not covered by the live test: sending through the notify entity with a title, turning off Receive SMS, a revoked key and reauth, an SMS from another phone, and the install through HACS. For these, use the manual steps 1, 5, 7, 8 and 9 below.
+
+### 5.4 Manual fallback
+
+Use these steps when the workflow cannot run, or for the cases the live test does not cover.
 
 1. In HACS, add `https://github.com/textbee/ha-textbee` as a custom repository of type Integration. While the repository is private, HACS needs a token with access. Otherwise do this after step 2 of section 2. Download it and restart Home Assistant.
 2. Add the textbee integration. First enter a wrong key. Expect "The API key is not valid". Then enter a real key and choose the phone. Check that the device and `sensor.<phone>_last_received_sms` exist. The sensor shows the time of the last SMS.
