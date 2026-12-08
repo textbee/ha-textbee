@@ -8,3 +8,4 @@ venv/
 htmlcov/
 .DS_Store
 live-test-output/
+.omc/

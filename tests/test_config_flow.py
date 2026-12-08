@@ -23,7 +23,14 @@ from custom_components.textbee.const import (
     DOMAIN,
 )
 
-from .conftest import API_KEY, DEVICE_ID, OTHER_DEVICE, OTHER_DEVICE_ID, FakeTextbee
+from .conftest import (
+    API_KEY,
+    DEVICE,
+    DEVICE_ID,
+    OTHER_DEVICE,
+    OTHER_DEVICE_ID,
+    FakeTextbee,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -252,3 +259,24 @@ async def test_options_flow_rejects_short_interval(
         await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_RECEIVE_SMS: True, CONF_SCAN_INTERVAL: 5}
         )
+
+
+async def test_user_flow_preselects_default_device(
+    hass: HomeAssistant, fake_api: FakeTextbee
+) -> None:
+    """The picker preselects the default sender and marks it."""
+    fake_api.devices = [OTHER_DEVICE, DEVICE]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input()
+    )
+    assert result["step_id"] == "device"
+    schema = result["data_schema"].schema
+    key = next(k for k in schema if k == CONF_DEVICE_ID)
+    assert key.default() == DEVICE_ID
+    options = schema[CONF_DEVICE_ID].config["options"]
+    labels = {option["value"]: option["label"] for option in options}
+    assert labels[DEVICE_ID] == "Pixel 8 (default)"
+    assert labels[OTHER_DEVICE_ID] == "samsung SM-A156B"

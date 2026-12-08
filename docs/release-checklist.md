@@ -95,7 +95,7 @@ Files:
    ```
    - `TEXTBEE_API_KEY` (required): an API key of the account.
    - `TEXTBEE_TEST_NUMBER` (required): the phone's own number in international format, for example `+15555550123`.
-   - `TEXTBEE_DEVICE_ID` (optional): the id of the phone in textbee. Set it only when the account has more than one device. Without it, the test uses the only device and fails when there are more.
+   - `TEXTBEE_DEVICE_ID` (optional): the id of the phone in textbee. Set it only when the test phone is not the account's default sender. Without it, the test uses the device the setup form preselects, which is the default sender.
 
 ### 5.2 Run
 
@@ -134,7 +134,7 @@ Results:
 | 3 | `/api/brands/integration/textbee/icon.png?placeholder=no` returns exactly `brand/icon.png`. | A missing `brand` folder, or the icon of another integration with the domain `textbee`. |
 | 4a | The config flow starts and shows the API key form. This proves the integration loads. | Import errors in the log. |
 | 4b | A wrong key shows "The API key is not valid". | The API answered the wrong key with something other than HTTP 401, or the error mapping changed. |
-| 4c | The real key shows the device step. The test picks the device and the entry loads. | The secrets. A clear message says when the account has more than one device and `TEXTBEE_DEVICE_ID` is missing. |
+| 4c | The real key shows the device step. The test picks the device and the entry loads. | The secrets. A clear message says when `TEXTBEE_DEVICE_ID` is not on the account. |
 | 5 | The device and `sensor.<device>_last_received_sms` exist. The sensor is not unavailable. | The log for setup errors. |
 | 6 | The options set the poll interval to 30 seconds, the minimum. The test listens to `textbee_sms_received`. | The options flow. |
 | 7 | `textbee.send_sms` with a response returns an `sms_batch_id`. | The error text, the textbee dashboard and the phone. |

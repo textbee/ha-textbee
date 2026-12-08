@@ -166,19 +166,34 @@ class TextbeeConfigFlow(ConfigFlow, domain=DOMAIN):
 
         configured = self._async_current_ids(include_ignore=False)
         options = [
-            SelectOptionDict(value=device_id, label=device_name(device))
+            SelectOptionDict(
+                value=device_id,
+                label=f"{device_name(device)} (default)"
+                if device.get("isDefault")
+                else device_name(device),
+            )
             for device_id, device in self._devices.items()
             if device_id not in configured
         ]
         if not options:
             return self.async_abort(reason="already_configured")
 
+        # Preselect the account's default sender, as the send-sms API does.
+        preselected = next(
+            (
+                option["value"]
+                for option in options
+                if self._devices[option["value"]].get("isDefault")
+            ),
+            options[0]["value"],
+        )
+
         return self.async_show_form(
             step_id="device",
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        CONF_DEVICE_ID, default=options[0]["value"]
+                        CONF_DEVICE_ID, default=preselected
                     ): SelectSelector(SelectSelectorConfig(options=options)),
                 }
             ),

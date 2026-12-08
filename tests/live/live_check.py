@@ -12,7 +12,7 @@ textbee secrets and no SMS is sent.
 Environment:
   TEXTBEE_API_KEY       required for a live run
   TEXTBEE_TEST_NUMBER   required for a live run, the phone's own number
-  TEXTBEE_DEVICE_ID     optional, required when the account has more devices
+  TEXTBEE_DEVICE_ID     optional, default: the device the form preselects
   GITHUB_STEP_SUMMARY   optional, the result table is added to this file
   GITHUB_RUN_ID         optional, put in the test SMS text
 """
@@ -334,20 +334,25 @@ def device_choices(form: dict[str, Any]) -> list[str]:
     raise CheckFailed("the device step has no device_id field")
 
 
-def pick_device(choices: list[str], wanted: str) -> str:
-    """Use TEXTBEE_DEVICE_ID, or the only device on the account."""
+def device_preselected(form: dict[str, Any]) -> str:
+    """Return the device the device step preselects (the default sender)."""
+    for item in form.get("data_schema") or []:
+        if item.get("name") == "device_id":
+            return str(item.get("default") or "")
+    return ""
+
+
+def pick_device(choices: list[str], wanted: str, preselected: str) -> str:
+    """Use TEXTBEE_DEVICE_ID, or the device the form preselects."""
     if wanted:
         if wanted not in choices:
             raise CheckFailed(
                 "TEXTBEE_DEVICE_ID is not one of the devices on this account"
             )
         return wanted
-    if len(choices) != 1:
-        raise CheckFailed(
-            f"the account has {len(choices)} devices. Set the TEXTBEE_DEVICE_ID "
-            "secret to the device that sends and receives the test SMS"
-        )
-    return choices[0]
+    if preselected in choices:
+        return preselected
+    raise CheckFailed("the device step preselects no device")
 
 
 async def set_options(run: Run, recipients: list[str]) -> None:
@@ -545,7 +550,8 @@ async def step_add_entry(run: Run) -> str:
             summary = flow_summary(device_form)
             raise CheckFailed(f"expected the device step, got {summary}")
         choices = device_choices(device_form)
-        device_id = pick_device(choices, run.device_id)
+        preselected = device_preselected(device_form)
+        device_id = pick_device(choices, run.device_id, preselected)
     except CheckFailed:
         await abort_flow(run, form)
         raise
@@ -557,7 +563,7 @@ async def step_add_entry(run: Run) -> str:
     await wait_for(run.entry_loaded, 60, "the new entry did not load within 60 s")
     return (
         f"entry {run.entry_title!r} loaded, device ...{device_id[-6:]}, "
-        f"{len(choices)} device(s) offered"
+        f"{len(choices)} device(s) offered, preselected ...{preselected[-6:]}"
     )
 
 
