@@ -217,12 +217,13 @@ class Run:
             ("API key", self.api_key),
             ("phone number", self.number),
             ("phone number without +", self.number.lstrip("+")),
+            ("phone number digits", number_tail(self.number)),
             ("message text", self.message),
         ]
 
     def scrub(self, text: str) -> str:
         """Replace the API key and the phone number in a text."""
-        for name, value in self.private_values()[:3]:
+        for name, value in self.private_values()[:4]:
             if len(value) >= 6:
                 text = text.replace(value, f"[{name}]")
         return text
@@ -371,6 +372,17 @@ async def set_options(run: Run, recipients: list[str]) -> None:
     # The entry reloads after the options are saved.
     await asyncio.sleep(3)
     await wait_for(run.entry_loaded, 60, "the entry did not load again within 60 s")
+
+
+def number_tail(number: str) -> str:
+    """Return the last 9 digits of a number.
+
+    The secret may be in local format (with a leading 0) while textbee reports the
+    sender in international format (with the country code). Both end in the same 9
+    digits, so hiding those hides the number in either format.
+    """
+    digits = "".join(ch for ch in number if ch.isdigit())
+    return digits[-9:] if len(digits) >= 9 else ""
 
 
 def describe_sender(sender: Any, number: str) -> str:
@@ -906,6 +918,7 @@ async def main() -> int:
     mask(api_key)
     mask(number)
     mask(number.lstrip("+"))
+    mask(number_tail(number))
     args.out.mkdir(parents=True, exist_ok=True)
 
     async with aiohttp.ClientSession(
