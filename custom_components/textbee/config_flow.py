@@ -192,9 +192,9 @@ class TextbeeConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="device",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_DEVICE_ID, default=preselected
-                    ): SelectSelector(SelectSelectorConfig(options=options)),
+                    vol.Required(CONF_DEVICE_ID, default=preselected): SelectSelector(
+                        SelectSelectorConfig(options=options)
+                    ),
                 }
             ),
         )
