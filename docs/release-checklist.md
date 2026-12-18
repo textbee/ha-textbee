@@ -153,7 +153,7 @@ Not covered by the live test: sending through the notify entity with a title, tu
 
 Use these steps when the workflow cannot run, or for the cases the live test does not cover.
 
-1. In HACS, add `https://github.com/textbee/ha-textbee` as a custom repository of type Integration. While the repository is private, HACS needs a token with access. Otherwise do this after step 2 of section 2. Download it and restart Home Assistant.
+1. In HACS, search for textbee, download it and restart Home Assistant. To test a build that is not released yet, add `https://github.com/textbee/ha-textbee` as a custom repository of type Integration and pick that version.
 2. Add the textbee integration. First enter a wrong key. Expect "The API key is not valid". Then enter a real key and choose the phone. Check that the device and `sensor.<phone>_last_received_sms` exist. The sensor shows the time of the last SMS.
 3. In Developer tools > Actions, run `textbee.send_sms`. Choose the phone, set `recipients: ["+<your number>"]` and a message, and turn on "Return response". Expect an `sms_batch_id`, the SMS on your phone and one batch in the textbee dashboard.
 4. Run the action again with `recipients: [15555550123]`, without quotes. Expect the error "Phone numbers must be text". Nothing is sent.
