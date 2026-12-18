@@ -22,15 +22,17 @@ textbee is an open source SMS gateway. The textbee app on an Android phone sends
 
 ## Installation
 
-### HACS (custom repository)
+### HACS
+
+textbee is in the HACS default list.
+
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=textbee&repository=ha-textbee&category=integration)
 
 1. In Home Assistant, open **HACS**.
-2. Open the menu (three dots, top right) and select **Custom repositories**.
-3. Enter `https://github.com/textbee/ha-textbee` and select the type **Integration**.
-4. Search for **textbee** in HACS and download it.
-5. Restart Home Assistant.
+2. Search for **textbee** and download it.
+3. Restart Home Assistant.
 
-When textbee is part of the HACS default list, you can skip steps 2 and 3.
+If HACS does not find textbee, add it as a custom repository: open the menu (three dots, top right), select **Custom repositories**, enter `https://github.com/textbee/ha-textbee` and select the type **Integration**. Then search again.
 
 ### Manual
 
